@@ -1,0 +1,48 @@
+services:
+  # Backend Web Service
+  - type: web
+    name: pathiq-quiz-backend
+    env: node
+    region: oregon
+    rootDir: backend
+    buildCommand: npm install && npx prisma generate && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pathiq-quiz-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      # Socket IO / CORS config
+      - key: CLIENT_URL
+        value: https://pathiq-quiz-frontend.onrender.com
+
+  # Frontend Static Site
+  - type: web
+    name: pathiq-quiz-frontend
+    env: static
+    region: oregon
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        value: https://pathiq-quiz-backend.onrender.com/api
+      - key: VITE_SOCKET_URL
+        value: https://pathiq-quiz-backend.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+databases:
+  - name: pathiq-quiz-db
+    databaseName: quizdb
+    user: quizuser
+    region: oregon
+    plan: free

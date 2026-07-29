@@ -1,0 +1,194 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  FACULTY
+  STUDENT
+}
+
+enum QuizStatus {
+  DRAFT
+  PUBLISHED
+  ONGOING
+  COMPLETED
+}
+
+enum QuestionType {
+  MCQ
+  MULTI_CORRECT
+  TF
+  FITB
+  CODE
+  PARAGRAPH
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  AUTO_SUBMITTED
+  INVALIDATED
+}
+
+enum ViolationType {
+  TAB_SWITCH
+  FULLSCREEN_EXIT
+  FOCUS_LOSS
+  MULTIPLE_TABS
+  RIGHT_CLICK
+}
+
+model User {
+  id        String   @id @default(uuid())
+  role      Role     
+  email     String   @unique
+  password  String
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  facultyProfile Faculty?
+  studentProfile Student?
+}
+
+model Faculty {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  department   String?
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdQuizzes Quiz[]
+}
+
+model Student {
+  id           String   @id @default(uuid())
+  userId       String   @unique
+  enrollmentNo String   @unique
+  classId      String?
+  class        Class?   @relation(fields: [classId], references: [id])
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quizAttempts QuizAttempt[]
+}
+
+model Class {
+  id          String    @id @default(uuid())
+  name        String
+  section     String?
+  students    Student[]
+  quizzes     QuizClass[]
+}
+
+model Subject {
+  id          String   @id @default(uuid())
+  name        String
+  code        String   @unique
+  quizzes     Quiz[]
+}
+
+model Quiz {
+  id            String   @id @default(uuid())
+  title         String
+  description   String?
+  subjectId     String?
+  subject       Subject? @relation(fields: [subjectId], references: [id])
+  duration      Int      // in minutes
+  startTime     DateTime?
+  endTime       DateTime?
+  status        QuizStatus @default(DRAFT)
+  allowReview   Boolean  @default(true)
+  shuffleQuestions Boolean @default(false)
+  shuffleOptions Boolean @default(false)
+  facultyId     String
+  createdBy     Faculty  @relation(fields: [facultyId], references: [id])
+  
+  questions     Question[]
+  attempts      QuizAttempt[]
+  classes       QuizClass[]
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model QuizClass {
+  quizId  String
+  classId String
+  quiz    Quiz   @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  class   Class  @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@id([quizId, classId])
+}
+
+model Question {
+  id            String   @id @default(uuid())
+  quizId        String
+  quiz          Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  type          QuestionType 
+  text          String
+  marks         Float
+  negativeMarks Float    @default(0)
+  options       Option[]
+  studentAnswers StudentAnswer[]
+}
+
+model Option {
+  id         String   @id @default(uuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text       String
+  isCorrect  Boolean  @default(false)
+}
+
+model QuizAttempt {
+  id            String   @id @default(uuid())
+  studentId     String
+  student       Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  quizId        String
+  quiz          Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  startTime     DateTime @default(now())
+  endTime       DateTime?
+  status        AttemptStatus @default(IN_PROGRESS)
+  score         Float?
+  
+  answers       StudentAnswer[]
+  violations    ViolationLog[]
+}
+
+model StudentAnswer {
+  id            String   @id @default(uuid())
+  attemptId     String
+  attempt       QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionId    String
+  question      Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answerText    String?     // for FITB, CODE, PARAGRAPH
+  selectedOptionIds String[] // stored as JSON/Array of Option IDs for MCQ/MULTI_CORRECT
+  isCorrect     Boolean?
+  marksObtained Float?
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model ViolationLog {
+  id            String   @id @default(uuid())
+  attemptId     String
+  attempt       QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  type          ViolationType 
+  timestamp     DateTime @default(now())
+  metadata      Json?    // e.g., duration of focus loss
+}
+
+model Session {
+  id        String   @id
+  sid       String   @unique
+  data      String
+  expiresAt DateTime
+}
